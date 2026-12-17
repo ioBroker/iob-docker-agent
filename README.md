@@ -147,7 +147,7 @@ does not start) and checks the update, the kept data and the rollback.
 	### **WORK IN PROGRESS**
 -->
 
-### **WORK IN PROGRESS**
+### 0.1.0 (2026-12-17)
 
 - (@GermanBluefox) First version: update to the newest image of the tag, with rollback; mailbox protocol 1
 
