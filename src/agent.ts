@@ -9,6 +9,7 @@ import {
     AGENT_COMMANDS,
     type AgentFile,
     FINAL_STATES,
+    type ImageFile,
     type ImageInfo,
     isRequestFile,
     MAILBOX_FILES,
@@ -208,10 +209,7 @@ export class Agent {
             return;
         }
         if (!state.image) {
-            const image = await this.#docker.inspectImage(container.Image);
-            state.image = image
-                ? describeImage(image, container.Config.Image ?? '')
-                : { ref: container.Config.Image ?? '', id: container.Image };
+            state.image = await this.#imageOf(container, mailbox);
         }
         if (now - state.checkedAt >= this.#settings.checkIntervalMs) {
             await this.#check(name, state, container);
@@ -265,6 +263,33 @@ export class Agent {
             status.end = Date.now();
             await mailbox.writeJson(MAILBOX_FILES.status, status);
         }
+    }
+
+    /**
+     * What the agent reports about the image of the container. While the image can be inspected, its settings are
+     * kept in `image.json`; afterwards they come from there
+     *
+     * @param container the container
+     * @param mailbox its mailbox
+     */
+    async #imageOf(container: ContainerInspect, mailbox: Mailbox): Promise<ImageInfo> {
+        const reference = container.Config.Image ?? '';
+        const image = await this.#docker.inspectImage(container.Image);
+        const remembered = await mailbox.readJson<ImageFile>(MAILBOX_FILES.image).catch(() => null);
+        if (!image) {
+            return remembered?.id === container.Image ? remembered.info : { ref: reference, id: container.Image };
+        }
+        const info = describeImage(image, reference);
+        if (remembered?.id !== image.Id) {
+            const file: ImageFile = {
+                protocol: PROTOCOL_VERSION,
+                id: image.Id,
+                info,
+                config: (image.Config ?? {}) as Record<string, unknown>,
+            };
+            await mailbox.writeJson(MAILBOX_FILES.image, file);
+        }
+        return info;
     }
 
     async #check(name: string, state: ContainerState, container: ContainerInspect): Promise<void> {

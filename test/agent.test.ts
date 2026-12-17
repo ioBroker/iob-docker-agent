@@ -209,6 +209,49 @@ describe('Agent', () => {
         assert.equal(readJson<AgentFile>(fake, 'agent.json')?.container.id, updated.id);
     });
 
+    it('updates when Docker no longer knows the old image (containerd image store)', async () => {
+        const { fake, agent, container, v1 } = await setup();
+        await agent.tick();
+        assert.equal(readJson<{ id: string }>(fake, 'image.json')?.id, v1, 'the agent keeps the settings of the image');
+        fake.containerdStore = true;
+        fake.publish(TAG, imageConfig('10.1.0'));
+        fake.pull(TAG);
+        assert.equal(fake.images.has(v1), false);
+
+        request(fake, 'check-3', 'check');
+        await agent.tick();
+        assert.equal(readJson<AgentFile>(fake, 'agent.json')?.update?.available, true);
+
+        request(fake, 'update-6', 'update');
+        await agent.tick();
+        await agent.idle();
+        const updated = current(fake);
+        assert.notEqual(updated.id, container.id);
+        assert.equal(readJson<StatusFile>(fake, 'status.json')?.state, 'done');
+        assert.equal(readJson<StatusFile>(fake, 'status.json')?.from?.version, '10.0.0');
+        assert.ok(updated.config.Env?.includes('VERSION=10.1.0'));
+        assert.ok(!updated.config.Env?.includes('VERSION=10.0.0'));
+        assert.ok(updated.config.Env?.includes('TZ=Europe/Berlin'));
+    });
+
+    it('drops BUILD and VERSION of the old image when its settings are unknown', async () => {
+        const { fake, agent } = await setup();
+        fake.containerdStore = true;
+        const v2 = fake.publish(TAG, imageConfig('10.1.0'));
+        v2.config.Env = ['PATH=/usr/local/bin:/usr/bin', 'VERSION=10.1.0', 'BUILD=2026-12-15'];
+        fake.pull(TAG);
+        request(fake, 'update-7', 'update');
+        await agent.tick();
+        await agent.idle();
+        const status = readJson<StatusFile>(fake, 'status.json');
+        assert.equal(status?.state, 'done');
+        assert.ok(status?.log.some(line => line.includes('settings of the old image are unknown')));
+        const env = current(fake).config.Env ?? [];
+        assert.ok(env.includes('VERSION=10.1.0'));
+        assert.ok(env.includes('BUILD=2026-12-15'));
+        assert.ok(env.includes('TZ=Europe/Berlin'));
+    });
+
     it('starts the old container again when the new one stops', async () => {
         const { fake, agent, container, v1 } = await setup();
         fake.publish(TAG, imageConfig('10.1.0', { test: 'broken' }));

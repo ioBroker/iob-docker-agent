@@ -22,6 +22,8 @@ export const MAILBOX_FILES = {
     request: 'request.json',
     status: 'status.json',
     controller: 'controller.json',
+    /** Kept by the agent for itself: the settings of the image of the container, see {@link ImageFile} */
+    image: 'image.json',
 } as const;
 
 /** The commands js-controller may put into `request.json` */
@@ -141,6 +143,22 @@ export interface StatusFile {
     to?: ImageInfo;
     /** The last lines of what the agent did */
     log: string[];
+}
+
+/**
+ * `image.json`: the agent keeps here the settings of the image the container was created from. With the containerd
+ * image store of Docker, an image can no longer be inspected once its tag points to a newer one; the agent needs its
+ * settings to tell them from the ones given for the container.
+ */
+export interface ImageFile {
+    /** {@link PROTOCOL_VERSION} */
+    protocol: number;
+    /** The image ID */
+    id: string;
+    /** What the agent reports about the image */
+    info: ImageInfo;
+    /** `Config` of the image */
+    config: Record<string, unknown>;
 }
 
 /** `controller.json`: written by js-controller when it has started */

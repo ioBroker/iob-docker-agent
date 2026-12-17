@@ -82,6 +82,11 @@ export class FakeDocker {
     readonly networks = new Map<string, { Id: string; Name: string; Driver: string }>();
     /** Every call, e.g. `POST /containers/create` */
     readonly calls: string[] = [];
+    /**
+     * Like the containerd image store of Docker 29: an image whose tag moves to another image can no longer be
+     * inspected, although its containers still run it
+     */
+    containerdStore = false;
     /** Called when a container starts; simulates what runs in it */
     onStart: (container: FakeContainer, docker: FakeDocker) => void = () => {};
 
@@ -137,12 +142,16 @@ export class FakeDocker {
         if (!image) {
             throw new Error(`manifest for ${tag} not found`);
         }
+        const previous = this.tags.get(tag);
         const repoDigest = `${tag.slice(0, tag.lastIndexOf(':'))}@${image.digest}`;
         if (!image.repoDigests.includes(repoDigest)) {
             image.repoDigests.push(repoDigest);
         }
         this.images.set(image.id, image);
         this.tags.set(tag, image.id);
+        if (this.containerdStore && previous && previous !== image.id && ![...this.tags.values()].includes(previous)) {
+            this.images.delete(previous);
+        }
         return image;
     }
 

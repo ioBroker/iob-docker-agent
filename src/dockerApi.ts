@@ -364,13 +364,14 @@ export class DockerApi {
     }
 
     /**
-     * Removes an image if no container uses it; returns false if Docker refuses
+     * Removes an image if no container uses it; returns false if Docker refuses. An image that is gone counts as
+     * removed: the containerd image store of Docker drops the entry of an image once its tag points to another one
      *
      * @param id image ID
      */
     async removeImage(id: string): Promise<boolean> {
         const response = await this.request('DELETE', `/images/${encodeURIComponent(id)}`);
-        return response.statusCode === 200;
+        return response.statusCode === 200 || response.statusCode === 404;
     }
 
     /**

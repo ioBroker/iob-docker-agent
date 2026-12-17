@@ -1,5 +1,5 @@
 import type { DockerApi } from './dockerApi.js';
-import type { ContainerInspect } from './dockerTypes.js';
+import type { ContainerConfig, ContainerInspect, ImageInspect } from './dockerTypes.js';
 import { describeImage } from './imageCheck.js';
 import { formatImageRef, parseImageRef } from './imageRef.js';
 import type { Logger } from './log.js';
@@ -7,6 +7,7 @@ import type { Mailbox } from './mailbox.js';
 import {
     type ControllerFile,
     FINAL_STATES,
+    type ImageFile,
     MAILBOX_FILES,
     PROTOCOL_VERSION,
     type RequestFile,
@@ -42,6 +43,23 @@ export type MailboxOf = (containerId: string) => Mailbox;
 export type Sleep = (ms: number) => Promise<void>;
 
 const defaultSleep: Sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/** Variables of the official image that describe the image itself and never come from the user */
+const IMAGE_VARIABLES = ['BUILD', 'VERSION'];
+
+/**
+ * The settings of the old image when neither Docker nor `image.json` has them: the ones of the new image, plus the
+ * variables that describe the old image, so they are dropped and the new image sets them
+ *
+ * @param container the old container
+ * @param newImage the new image
+ */
+export function assumedOldImageConfig(container: ContainerInspect, newImage: ImageInspect): ContainerConfig {
+    const config = structuredClone(newImage.Config ?? {});
+    const own = (container.Config.Env ?? []).filter(item => IMAGE_VARIABLES.includes(item.split('=')[0]));
+    config.Env = [...(config.Env ?? []), ...own];
+    return config;
+}
 
 function messageOf(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
@@ -193,11 +211,21 @@ export class Updater {
         if (parsed.digest) {
             throw new Error(`The image is pinned to a digest (${reference})`);
         }
-        const oldImage = await docker.inspectImage(container.Image);
-        if (!oldImage) {
-            throw new Error(`The image ${container.Image} of the container is gone`);
+        let oldImage = await docker.inspectImage(container.Image);
+        if (oldImage) {
+            reporter.status.from = describeImage(oldImage, reference);
+        } else {
+            // the containerd image store drops the entry of an image once its tag points to another one
+            const remembered = await this.#mailboxOf(container.Id)
+                .readJson<ImageFile>(MAILBOX_FILES.image)
+                .catch(() => null);
+            if (remembered?.id === container.Image) {
+                oldImage = { Id: remembered.id, Config: remembered.config as ContainerConfig };
+                reporter.status.from = remembered.info;
+            } else {
+                reporter.status.from = { ref: reference, id: container.Image };
+            }
         }
-        reporter.status.from = describeImage(oldImage, reference);
         if (await docker.inspectContainer(`${name}${OLD_SUFFIX}`)) {
             throw new Error(`The container ${name}${OLD_SUFFIX} is left from an earlier update: remove it first`);
         }
@@ -213,6 +241,13 @@ export class Updater {
             return reporter.finish('upToDate', `The container already runs the newest image of ${tagged}`);
         }
         reporter.status.to = describeImage(newImage, reference);
+        if (!oldImage) {
+            await reporter.note(
+                'The settings of the old image are unknown: the ones of the new image are taken, and BUILD and VERSION of the old one are dropped',
+                'warn',
+            );
+            oldImage = { Id: container.Image, Config: assumedOldImageConfig(container, newImage) };
+        }
 
         const drivers: Record<string, string> = {};
         for (const network of Object.keys(container.NetworkSettings?.Networks ?? {})) {

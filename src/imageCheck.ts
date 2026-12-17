@@ -48,8 +48,9 @@ export function describeImage(image: ImageInspect, reference: string): ImageInfo
 }
 
 /**
- * Asks the registry whether there is another image for the tag of the container. The Docker daemon asks, with its
- * own credentials, so a private registry works when `docker pull` works.
+ * Asks whether there is another image for the tag of the container: first locally (the tag may already point to a
+ * newer image, e.g. after a `docker pull`), then in the registry. The Docker daemon asks the registry, with its own
+ * credentials, so a private registry works when `docker pull` works.
  *
  * @param docker the Docker API
  * @param container the container
@@ -64,7 +65,11 @@ export async function checkForUpdate(docker: DockerApi, container: ContainerInsp
     if (parsed.digest) {
         return { checked, available: false, error: `The image is pinned to a digest (${reference})` };
     }
-    const image = await docker.inspectImage(container.Image);
+    const tagImage = await docker.inspectImage(formatImageRef(parsed));
+    if (tagImage && tagImage.Id !== container.Image) {
+        return { checked, available: true, digest: digestOf(tagImage, parsed.repository) };
+    }
+    const image = tagImage ?? (await docker.inspectImage(container.Image));
     const localDigest = image ? digestOf(image, parsed.repository) : undefined;
     if (!localDigest) {
         return { checked, available: false, error: `The image was not pulled from ${parsed.repository}` };
