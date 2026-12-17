@@ -1,0 +1,38 @@
+{
+    "name": "iob-docker-agent",
+    "version": "0.1.0",
+    "description": "Agent on the Docker host that updates the image of an ioBroker container when ioBroker asks for it",
+    "author": "ioBroker",
+    "license": "MIT",
+    "private": true,
+    "type": "module",
+    "homepage": "https://github.com/ioBroker/iob-docker-agent",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/ioBroker/iob-docker-agent.git"
+    },
+    "keywords": [
+        "ioBroker",
+        "docker",
+        "update",
+        "agent"
+    ],
+    "engines": {
+        "node": ">=22"
+    },
+    "main": "build/main.js",
+    "scripts": {
+        "build": "tsc -p tsconfig.build.json",
+        "check": "tsc -p tsconfig.json --noEmit",
+        "lint": "eslint",
+        "test": "tsx --test test/*.test.ts",
+        "test:integration": "tsx --test --test-concurrency=1 test/integration/*.test.ts",
+        "start": "node build/main.js"
+    },
+    "devDependencies": {
+        "@iobroker/eslint-config": "^2.3.4",
+        "@types/node": "^22.20.8",
+        "tsx": "^4.23.16",
+        "typescript": "~6.0.3"
+    }
+}
