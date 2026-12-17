@@ -220,7 +220,7 @@ export class Updater {
                 .readJson<ImageFile>(MAILBOX_FILES.image)
                 .catch(() => null);
             if (remembered?.id === container.Image) {
-                oldImage = { Id: remembered.id, Config: remembered.config as ContainerConfig };
+                oldImage = { Id: remembered.id, Config: remembered.config };
                 reporter.status.from = remembered.info;
             } else {
                 reporter.status.from = { ref: reference, id: container.Image };

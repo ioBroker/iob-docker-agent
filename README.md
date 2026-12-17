@@ -121,9 +121,11 @@ containers without it.
 | `request.json`    | js-controller | `{"protocol": 1, "id": "...", "command": "update" or "check", "ts": ...}`  |
 | `status.json`     | agent         | the steps of the last request, its result and the last lines of the log    |
 | `controller.json` | js-controller | when js-controller started; tells the agent that the new container works   |
+| `image.json`      | agent         | for the agent itself: the settings of the image the container runs        |
 
 The agent writes `agent.json` when its content changes and at least once an hour, so a container on an SD card is not
-written to every few seconds. The types are in [src/protocol.ts](src/protocol.ts).
+written to every few seconds. It keeps `image.json` because the containerd image store of Docker forgets an image as
+soon as its tag points to a newer one; the agent needs its settings to tell them from the ones you gave. The types are in [src/protocol.ts](src/protocol.ts).
 
 ## Development
 

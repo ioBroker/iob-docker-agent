@@ -285,7 +285,7 @@ export class Agent {
                 protocol: PROTOCOL_VERSION,
                 id: image.Id,
                 info,
-                config: (image.Config ?? {}) as Record<string, unknown>,
+                config: image.Config ?? {},
             };
             await mailbox.writeJson(MAILBOX_FILES.image, file);
         }
